@@ -1,0 +1,3 @@
+import mongoose from 'mongoose';
+const schema=new mongoose.Schema({sku:{type:String,required:true,unique:true,trim:true,maxlength:80},name:{type:String,required:true,trim:true,maxlength:140},brand:{type:String,required:true,trim:true,maxlength:80},category:{type:String,required:true,trim:true,maxlength:80},description:{type:String,default:'',maxlength:3000},price:{type:Number,required:true,min:0,max:1000000},stock:{type:Number,required:true,min:0,max:1000000},imageUrl:{type:String,default:'',maxlength:1000},active:{type:Boolean,default:true}},{timestamps:true});
+export default mongoose.model('CatalogProduct',schema);

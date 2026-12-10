@@ -1,0 +1,80 @@
+name: Seller Central CI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      SELLER_E2E_API_PORT: '5100'
+      SELLER_API_ORIGIN: http://127.0.0.1:5100
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build # Includes workspace lint.
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Test the production build in Chromium
+        run: |
+          listeners=$(ss -H -ltnp '( sport = :3100 or sport = :5100 )')
+          if test -n "$listeners"; then printf '%s\n' "$listeners"; exit 1; fi
+          npm run test:e2e
+
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SELLER_RELEASE: ci-${{ github.sha }}
+      SELLER_BACKEND_ENV_FILE: ./deployment/.env.ci
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate and build Compose images
+        run: |
+          cat > "$SELLER_BACKEND_ENV_FILE" <<'EOF'
+          FRONTEND_ORIGIN=https://seller.example.invalid
+          MONGODB_URI=mongodb://127.0.0.1:1
+          MONGODB_DB_NAME=seller_container_probe
+          EOF
+          docker compose config --quiet
+          docker compose build
+      - name: Smoke test production containers with an unavailable database
+        run: |
+          listeners=$(ss -H -ltnp '( sport = :3000 or sport = :5000 )')
+          if test -n "$listeners"; then printf '%s\n' "$listeners"; exit 1; fi
+          docker compose up -d --no-build --pull never --wait --wait-timeout 90
+          curl --fail --silent --show-error http://127.0.0.1:5000/api/health/live
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:5000/api/health/ready)" = 503
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:3000/auth/login
+          curl --fail --silent --show-error http://127.0.0.1:3000/seller-api/v1/integrations/entry-points
+      - name: Exercise index preparation and readiness with disposable MongoDB
+        run: |
+          docker run -d --rm --name seller-ci-mongo --network seller-central_default mongo:8.0.12 --replSet rs0 --bind_ip_all
+          timeout 60 bash -c 'until docker exec seller-ci-mongo mongosh --quiet --eval "db.adminCommand({ping:1})" >/dev/null 2>&1; do sleep 2; done'
+          docker exec seller-ci-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"seller-ci-mongo:27017"}]})'
+          timeout 60 bash -c 'until docker exec seller-ci-mongo mongosh --quiet --eval "if (!db.hello().isWritablePrimary) quit(1)" >/dev/null 2>&1; do sleep 2; done'
+          sed -i 's|^MONGODB_URI=.*|MONGODB_URI=mongodb://seller-ci-mongo:27017/?replicaSet=rs0|' "$SELLER_BACKEND_ENV_FILE"
+          docker compose run --rm --no-deps --pull never --entrypoint node backend dist/jobs/prepare-identity.js --apply
+          docker compose up -d --no-build --pull never --force-recreate backend
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:3000/seller-api/health/ready
+      - name: Stop disposable containers
+        if: always()
+        run: |
+          if docker container inspect seller-ci-mongo >/dev/null 2>&1; then docker stop seller-ci-mongo; fi
+          if test -f "$SELLER_BACKEND_ENV_FILE"; then docker compose down; fi

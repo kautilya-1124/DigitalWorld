@@ -1,0 +1,17 @@
+import {Router} from 'express';
+import mongoose from 'mongoose';
+import Product from './models/Product.js';
+import Order from './models/Order.js';
+import {requireAdmin} from './middleware/admin.js';
+const router=Router();router.use(requireAdmin);
+const fields=['sku','name','brand','category','description','price','stock','imageUrl','active'];
+const clean=(body)=>Object.fromEntries(fields.filter(k=>Object.prototype.hasOwnProperty.call(body||{},k)).map(k=>[k,body[k]]));
+const err=(e,res)=>res.status(e.code===11000?409:e.name==='ValidationError'||e.name==='CastError'?400:500).json({error:e.code===11000?'SKU already exists':e.name==='ValidationError'?e.message:'Request failed'});
+router.get('/products',async(req,res)=>{try{res.json(await Product.find().sort({updatedAt:-1}).limit(200).lean());}catch(e){err(e,res);}});
+router.post('/products',async(req,res)=>{try{const p=await Product.create(clean(req.body));res.status(201).json(p);}catch(e){err(e,res);}});
+router.patch('/products/:id',async(req,res)=>{if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Invalid ID'});try{const p=await Product.findByIdAndUpdate(req.params.id,{$set:clean(req.body)},{new:true,runValidators:true});if(!p)return res.status(404).json({error:'Product not found'});res.json(p);}catch(e){err(e,res);}});
+router.delete('/products/:id',async(req,res)=>{if(!mongoose.isValidObjectId(req.params.id))return res.status(400).json({error:'Invalid ID'});try{const p=await Product.findByIdAndUpdate(req.params.id,{$set:{active:false}},{new:true});if(!p)return res.status(404).json({error:'Product not found'});res.json({ok:true,archived:true});}catch(e){err(e,res);}});
+router.get('/orders',async(req,res)=>{try{res.json(await Order.find().sort({createdAt:-1}).limit(100).lean());}catch(e){err(e,res);}});
+const statuses=['demo-confirmed','processing','shipped','delivered','cancelled'];
+router.patch('/orders/:id/status',async(req,res)=>{if(!mongoose.isValidObjectId(req.params.id)||!statuses.includes(req.body?.status))return res.status(400).json({error:'Invalid order ID or status'});try{const order=await Order.findByIdAndUpdate(req.params.id,{$set:{status:req.body.status}},{new:true,runValidators:true});if(!order)return res.status(404).json({error:'Order not found'});res.json(order);}catch(e){err(e,res);}});
+export default router;

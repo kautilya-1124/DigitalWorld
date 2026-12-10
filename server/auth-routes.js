@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import User from './models/User.js';
+import SavedLook from './models/SavedLook.js';
+import {requireAuth} from './middleware/auth.js';
+const router=Router();
+const issue=user=>jwt.sign({},process.env.JWT_SECRET,{subject:String(user._id),expiresIn:'12h',algorithm:'HS256'});
+const publicUser=user=>({id:String(user._id),name:user.name,email:user.email,role:user.role});
+router.post('/auth/register',async(req,res)=>{try{const {name,email,password}=req.body||{};if(typeof name!=='string'||!name.trim()||name.length>80||typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||password.length<8||password.length>128)return res.status(400).json({error:'Provide name, valid email, and password (8–128 characters).'});const user=await User.create({name:name.trim(),email:email.trim().toLowerCase(),passwordHash:await bcrypt.hash(password,12)});return res.status(201).json({token:issue(user),user:publicUser(user)});}catch(e){return res.status(e.code===11000?409:500).json({error:e.code===11000?'Email already registered':'Registration failed'});}});
+router.post('/auth/login',async(req,res)=>{try{const {email,password}=req.body||{};if(typeof email!=='string'||typeof password!=='string')return res.status(400).json({error:'Email and password required'});const user=await User.findOne({email:email.trim().toLowerCase()}).select('+passwordHash');if(!user||!(await bcrypt.compare(password,user.passwordHash)))return res.status(401).json({error:'Invalid credentials'});return res.json({token:issue(user),user:publicUser(user)});}catch{return res.status(500).json({error:'Login failed'});}});
+router.get('/auth/me',requireAuth,async(req,res)=>{const user=await User.findById(req.userId);if(!user)return res.status(401).json({error:'Account not found'});res.json({user:publicUser(user)});});
+router.get('/looks',requireAuth,async(req,res)=>{try{res.json(await SavedLook.find({owner:req.userId}).sort({createdAt:-1}).limit(30).lean());}catch{return res.status(500).json({error:'Cannot load looks'});}});
+router.post('/looks',requireAuth,async(req,res)=>{const {name,prompt}=req.body||{};if(typeof name!=='string'||!name.trim()||name.length>60||typeof prompt!=='string'||!prompt.trim()||prompt.length>500)return res.status(400).json({error:'Invalid look'});try{const look=await SavedLook.create({owner:req.userId,name:name.trim(),prompt:prompt.trim()});res.status(201).json(look);}catch{return res.status(500).json({error:'Cannot save look'});}});
+router.delete('/looks/:id',requireAuth,async(req,res)=>{if(!/^[a-f\d]{24}$/i.test(req.params.id))return res.status(400).json({error:'Invalid ID'});try{const result=await SavedLook.findOneAndDelete({_id:req.params.id,owner:req.userId});if(!result)return res.status(404).json({error:'Look not found'});res.status(204).end();}catch{return res.status(500).json({error:'Cannot delete look'});}});
+export default router;

@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.next-*/
+dist/
+.env*
+.npm-cache/
+.test-artifacts/
+playwright-report/
+test-results/
+*.tsbuildinfo
+!.env.example
+next-env.d.ts

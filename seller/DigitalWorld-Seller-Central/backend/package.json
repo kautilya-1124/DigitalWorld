@@ -1,0 +1,36 @@
+{
+  "name": "seller-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "db:probe": "tsx src/jobs/probe-database.ts",
+    "db:prepare-identity": "tsx src/jobs/prepare-identity.ts",
+    "db:grant-admin": "tsx src/jobs/grant-admin.ts"
+  },
+  "dependencies": {
+    "argon2": "^0.45.2",
+    "cookie": "^1.1.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "firebase-admin": "^14.5.1",
+    "helmet": "^8.0.0",
+    "mongoose": "^8.12.0",
+    "nodemailer": "^10.6.1",
+    "pino": "^10.4.0",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,43 @@
+# Load within nginx's http context. Replace the hostname and certificate paths.
+log_format seller_minimal '$request_method $status $request_time';
+
+server {
+    listen 443 ssl;
+    server_name seller.example.invalid;
+    ssl_certificate /etc/nginx/tls/seller/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/seller/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    access_log /var/log/nginx/seller-access.log seller_minimal;
+    error_log /var/log/nginx/seller-error.log crit;
+
+    if ($host != $server_name) { return 421; }
+
+    client_max_body_size 1m;
+    proxy_http_version 1.1;
+    proxy_set_header Host $server_name;
+    proxy_set_header X-Forwarded-Host $server_name;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port 443;
+
+    location /seller-api/ {
+        proxy_pass http://127.0.0.1:5000/api/;
+    }
+
+    location = /seller-socket {
+        proxy_pass http://127.0.0.1:5000/seller-socket/;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $server_name;
+        proxy_set_header X-Forwarded-Host $server_name;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_read_timeout 75s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+    }
+}

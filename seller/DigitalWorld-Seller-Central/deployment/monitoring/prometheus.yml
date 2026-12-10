@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 30s
+  scrape_timeout: 8s
+
+rule_files:
+  - seller-alerts.yml
+
+scrape_configs:
+  - job_name: seller-http
+    metrics_path: /probe
+    params:
+      module: [seller_http]
+    static_configs:
+      - targets: ['http://127.0.0.1:5000/api/health/live']
+        labels: {check: api-live}
+      - targets: ['http://127.0.0.1:5000/api/health/ready']
+        labels: {check: api-ready}
+      - targets: ['https://seller.example.invalid/auth/login']
+        labels: {check: seller-ingress}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

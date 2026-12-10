@@ -1,0 +1,17 @@
+**/node_modules
+**/.next*
+**/dist
+**/*.tsbuildinfo
+**/next-env.d.ts
+**/.env*
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.p12
+.git
+.github
+.npm-cache
+.test-artifacts
+deployment
+playwright-report
+test-results

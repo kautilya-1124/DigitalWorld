@@ -1,0 +1,24 @@
+groups:
+  - name: seller-central
+    rules:
+      - alert: SellerHealthProbeFailed
+        expr: probe_success{job="seller-http"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Seller Central {{ $labels.check }} probe failed'
+      - alert: SellerProbeExporterUnavailable
+        expr: up{job="seller-http"} == 0 or absent(up{job="seller-http"})
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Seller Central probes are unreachable'
+      - alert: SellerIngressCertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="seller-http",check="seller-ingress"} - time() < 14 * 24 * 60 * 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Seller Central ingress TLS certificate expires within 14 days'
